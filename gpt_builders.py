@@ -1,6 +1,8 @@
 # Copyright (c) 2025 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 # Copyright (c) 2026 Hygon Information Technology Co., Ltd.
+import os
+
 from megatron.core import parallel_state
 from megatron.core.models.gpt import GPTModel
 from megatron.core.models.gpt.gpt_layer_specs import (
@@ -101,6 +103,15 @@ def gpt_builder(args, pre_process, post_process, vp_stage=None, config=None, pg_
         mtp_block_spec = get_gpt_mtp_block_spec(
             config, transformer_layer_spec_for_mtp, use_transformer_engine=use_te, vp_stage=vp_stage
         )
+
+    # The GLM-4-0414 dense family normalizes attention and MLP branch outputs
+    # before the residual addition. Keep this adapter scoped to explicit launchers.
+    if os.environ.get("GLM4_POST_NORM") == "1":
+        from glm4_0414_layer import wrap_glm4_post_norm_spec
+
+        transformer_layer_spec = wrap_glm4_post_norm_spec(transformer_layer_spec)
+        if mtp_block_spec is not None:
+            mtp_block_spec = wrap_glm4_post_norm_spec(mtp_block_spec)
 
     model = GPTModel(
         config=config,
